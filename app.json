@@ -1,0 +1,57 @@
+{
+  "expo": {
+    "name": "RestoPilot Owner",
+    "slug": "restopilot-owner",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "runtimeVersion": "1.0.0",
+    "updates": {
+      "enabled": true,
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0,
+      "url": "https://u.expo.dev/fd33d341-b778-4eba-9ebc-988a7cd37c56"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.restopilot.owner"
+    },
+    "android": {
+      "package": "com.restopilot.owner",
+      "versionCode": 1,
+      "permissions": [
+        "POST_NOTIFICATIONS",
+        "RECEIVE_BOOT_COMPLETED",
+        "VIBRATE",
+        "POST_NOTIFICATIONS",
+        "RECEIVE_BOOT_COMPLETED",
+        "VIBRATE"
+      ],
+      "adaptiveIcon": {
+        "backgroundColor": "#FFFFFF",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-sharing",
+      [
+        "expo-notifications",
+        {
+          "color": "#EA580C"
+        }
+      ],
+      "expo-updates"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "fd33d341-b778-4eba-9ebc-988a7cd37c56"
+      }
+    }
+  }
+}
