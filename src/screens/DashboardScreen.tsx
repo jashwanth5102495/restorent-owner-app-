@@ -1,6 +1,7 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  AppState,
   Modal,
   Pressable,
   RefreshControl,
@@ -18,32 +19,61 @@ import { useAuth } from '../context/AuthContext';
 const formatCurrency = (n: number | undefined) => `₹${Number(n || 0).toFixed(2)}`;
 
 export function DashboardScreen({ onOpenAlerts }: { onOpenAlerts: () => void }) {
-  const { restaurant, branches, switchBranch, unreadCount } = useAuth();
+  const { restaurant, branches, switchBranch, unreadCount, liveRefreshTick } = useAuth();
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [lastSyncedAt, setLastSyncedAt] = useState<string>('');
   const [stockTab, setStockTab] = useState<'DRINKS' | 'INGREDIENTS'>('DRINKS');
   const [stockSearch, setStockSearch] = useState('');
   const [branchModalVisible, setBranchModalVisible] = useState(false);
   const [switchingBranch, setSwitchingBranch] = useState(false);
+  const fetchSeqRef = useRef(0);
 
-  const loadDashboard = useCallback(async (isRefresh = false) => {
+  const loadDashboard = useCallback(async (isRefresh = false, silent = false) => {
+    const seq = ++fetchSeqRef.current;
     if (isRefresh) setRefreshing(true);
-    else setLoading(true);
+    else if (!silent) setLoading(true);
     try {
-      const res = await api.get('/notifications/owner/dashboard');
+      const res = await api.get('/notifications/owner/dashboard', {
+        params: { _t: Date.now() },
+        headers: { 'Cache-Control': 'no-cache' },
+      });
+      if (seq !== fetchSeqRef.current) return;
       setData(res.data?.data || null);
+      setLastSyncedAt(
+        new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+      );
     } catch (err) {
+      if (seq !== fetchSeqRef.current) return;
       console.error('Failed loading dashboard:', err);
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (!silent) setLoading(false);
+      if (isRefresh) setRefreshing(false);
     }
   }, []);
 
+  // Initial load + instant Socket.IO triggered live stock & sales sync
   useEffect(() => {
-    loadDashboard();
-  }, [restaurant?._id, loadDashboard]);
+    const isInitial = liveRefreshTick === 0;
+    loadDashboard(false, !isInitial);
+  }, [restaurant?._id, liveRefreshTick, loadDashboard]);
+
+  // Foreground resume & 15s fallback sync for always-accurate live stock
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        loadDashboard(false, true);
+      }
+    });
+    const timer = setInterval(() => {
+      loadDashboard(false, true);
+    }, 15000);
+    return () => {
+      sub.remove();
+      clearInterval(timer);
+    };
+  }, [loadDashboard]);
 
   const handleBranchSwitch = async (branchId: string) => {
     setSwitchingBranch(true);
@@ -95,12 +125,16 @@ export function DashboardScreen({ onOpenAlerts }: { onOpenAlerts: () => void }) 
           <View style={styles.liveRow}>
             <View style={styles.liveDot} />
             <Text style={styles.liveText}>
-              Live • {data?.live?.occupiedTablesCount || 0} Occupied Tables • {data?.live?.activeOrdersCount || 0} Active Orders
+              Live • {data?.live?.occupiedTablesCount || 0} Tables • {data?.live?.activeOrdersCount || 0} Orders
+              {lastSyncedAt ? ` • ${lastSyncedAt}` : ''}
             </Text>
           </View>
         </View>
 
         <View style={styles.headerActions}>
+          <TouchableOpacity onPress={() => loadDashboard(true)} style={styles.iconBtn}>
+            <Ionicons name="refresh-outline" size={20} color="#374151" />
+          </TouchableOpacity>
           {branches.length > 1 && (
             <TouchableOpacity onPress={() => setBranchModalVisible(true)} style={styles.iconBtn}>
               <Ionicons name="git-branch-outline" size={20} color="#374151" />
@@ -271,7 +305,9 @@ export function DashboardScreen({ onOpenAlerts }: { onOpenAlerts: () => void }) 
 
         {stockTab === 'DRINKS' && (
           <View style={styles.valRow}>
-            <Text style={styles.valText}>Stock Units: {drinksStock.totalUnits || 0}</Text>
+            <Text style={styles.valText}>
+              In Stock: {drinksStock.totalUnits || 0} units • Sold Today: {drinksFin.totalSoldUnits || 0} • Restocked: +{drinksFin.totalRestockedUnits || 0}
+            </Text>
             <Text style={styles.valText}>
               SP Value: {formatCurrency(drinksStock.valuationSP)} • CP: {formatCurrency(drinksStock.valuationCP)}
             </Text>
@@ -300,6 +336,7 @@ export function DashboardScreen({ onOpenAlerts }: { onOpenAlerts: () => void }) 
                   <Text style={styles.itemSub}>
                     {d.category} • SP ₹{d.sellingPrice} | CP ₹{d.costPrice}
                     {d.soldToday > 0 ? ` • Sold: ${d.soldToday}` : ''}
+                    {d.restockedToday > 0 ? ` • Added: +${d.restockedToday}` : ''}
                   </Text>
                 </View>
                 <View

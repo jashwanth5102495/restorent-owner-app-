@@ -20,6 +20,7 @@ interface AuthContextValue {
   branches: any[];
   loading: boolean;
   unreadCount: number;
+  liveRefreshTick: number;
   pendingNotificationId: string | null;
   clearPendingNotificationId: () => void;
   setUnreadCount: React.Dispatch<React.SetStateAction<number>>;
@@ -37,6 +38,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [branches, setBranches] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [liveRefreshTick, setLiveRefreshTick] = useState(0);
   const [pendingNotificationId, setPendingNotificationId] = useState<string | null>(null);
   const expoPushTokenRef = useRef<string | null>(null);
   const socketRef = useRef<Socket | null>(null);
@@ -70,6 +72,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       sock.on('owner_shift_notification', (payload: any) => {
         setUnreadCount((c) => c + 1);
+        setLiveRefreshTick((t) => t + 1);
         if (payload?.title) {
           triggerLocalShiftNotification(
             payload.title,
@@ -78,6 +81,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           );
         }
       });
+
+      const triggerLiveSync = () => setLiveRefreshTick((t) => t + 1);
+      sock.on('drinks_stock_updated', triggerLiveSync);
+      sock.on('inventory_stock_updated', triggerLiveSync);
+      sock.on('bill_generated', triggerLiveSync);
+      sock.on('order_updated', triggerLiveSync);
+      sock.on('order_deleted', triggerLiveSync);
 
       socketRef.current = sock;
     } catch {}
@@ -209,6 +219,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         branches,
         loading,
         unreadCount,
+        liveRefreshTick,
         pendingNotificationId,
         clearPendingNotificationId: () => setPendingNotificationId(null),
         setUnreadCount,
